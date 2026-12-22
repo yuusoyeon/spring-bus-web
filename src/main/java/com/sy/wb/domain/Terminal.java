@@ -22,7 +22,7 @@ public class Terminal {
     @Column(nullable = false, length = 100)
     private String terminalNm;
 
-    @Column(nullable = false, length = 10)
+    @Column(nullable = true, length = 10)
     private String cityCode;
 
     @Column(nullable = false, length = 50)
