@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>노선 경유지 관리</title>
+  <style>
+    body { font-family: sans-serif; max-width: 800px; margin: 40px auto; padding: 0 16px; }
+    .meta { background: #f5f5f5; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+    input, select, button { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    button { background: #222; color: #fff; border: none; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+    th { background: #f5f5f5; }
+    .msg { color: #c00; font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+<p><a href="/schedules">← 시간표 조회로 돌아가기</a></p>
+<h2>노선 경유지 관리</h2>
+
+<div class="meta">
+  <div><strong>노선 ID:</strong> <span id="routeId" th:text="${route.routeId}"></span></div>
+  <div>
+    <strong>구간:</strong>
+    <span th:text="${route.depTerminal.terminalNm}"></span> →
+    <span th:text="${route.arrTerminal.terminalNm}"></span>
+  </div>
+</div>
+
+<form id="stopoverForm">
+  <input type="text" id="stopoverName" placeholder="경유지명 (예: 석곡)" required>
+  <input type="number" id="stopOrder" placeholder="순서 (1, 2...)" min="1" required>
+  <input type="number" id="estimatedOffsetMin" placeholder="소요(분, 선택)" min="0">
+  <label><input type="checkbox" id="isDropoffOnly"> 하차 전용</label>
+  <button type="submit">경유지 추가</button>
+</form>
+<div id="errorMsg" class="msg"></div>
+
+<table>
+  <thead>
+  <tr>
+    <th>순서</th>
+    <th>경유지명</th>
+    <th>소요시간(분)</th>
+    <th>출처</th>
+    <th>하차 전용</th>
+  </tr>
+  </thead>
+  <tbody id="stopoverBody"></tbody>
+</table>
+
+<script>
+  const routeId = document.getElementById('routeId').textContent.trim();
+  const apiUrl = `/api/routes/${encodeURIComponent(routeId)}/stopovers`;
+  const tbody = document.getElementById('stopoverBody');
+  const errorMsg = document.getElementById('errorMsg');
+
+  async function loadStopovers() {
+    const res = await fetch(apiUrl);
+    const data = await res.json();
+    tbody.innerHTML = '';
+
+    if (data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5">등록된 경유지가 없습니다.</td></tr>';
+      return;
+    }
+
+    data.forEach(s => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+                    <td>${s.stopOrder}</td>
+                    <td>${s.stopoverName}</td>
+                    <td>${s.estimatedOffsetMin ?? '-'}</td>
+                    <td>${s.sourceType}</td>
+                    <td>${s.isDropoffOnly ? 'Y' : 'N'}</td>
+                `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('stopoverForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorMsg.textContent = '';
+
+    const offsetVal = document.getElementById('estimatedOffsetMin').value;
+    const payload = {
+      stopoverName: document.getElementById('stopoverName').value.trim(),
+      stopOrder: Number(document.getElementById('stopOrder').value),
+      estimatedOffsetMin: offsetVal ? Number(offsetVal) : null,
+      isDropoffOnly: document.getElementById('isDropoffOnly').checked,
+      sourceType: 'USER_REPORT'
+    };
+
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const err = await res.text();
+      errorMsg.textContent = `저장 실패 (${res.status}): 이미 같은 순서가 등록되었거나 입력값이 올바르지 않습니다.`;
+      return;
+    }
+
+    e.target.reset();
+    await loadStopovers();
+  });
+
+  loadStopovers();
+</script>
+</body>
+</html>
