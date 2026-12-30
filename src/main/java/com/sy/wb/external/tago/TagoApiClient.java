@@ -1,5 +1,6 @@
 package com.sy.wb.external.tago;
 
+import com.sy.wb.dto.TagoScheduleResponse;
 import com.sy.wb.dto.TagoTerminalResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -28,5 +29,16 @@ public class TagoApiClient {
         .uri(URI.create(url))
         .retrieve()
         .body(TagoTerminalResponse.class);
+  }
+
+  public TagoScheduleResponse fetchIntercitySchedules(String depTerminalId, String arrTerminalId, String depPlandTime, int pageNo, int numOfRows){
+    String url = String.format(
+        "https://apis.data.go.kr/1613000/SuburbsBusInfo/GetStrtpntAlocFndSuberbsBusInfo?serviceKey=%s&depTerminalId=%s&arrTerminalId=%s&depPlandTime=%s&pageNo=%d&numOfRows=%d&_type=json",
+        serviceKey, depTerminalId, arrTerminalId, depPlandTime, pageNo, numOfRows
+    );
+    return restClient.get()
+        .uri(URI.create(url))
+        .retrieve()
+        .body(TagoScheduleResponse.class);
   }
 }
