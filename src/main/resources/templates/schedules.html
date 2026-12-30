@@ -5,8 +5,8 @@
   <title>시외버스 시간표 조회</title>
   <style>
     body { font-family: sans-serif; max-width: 900px; margin: 40px auto; padding: 0 16px; }
-    form { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
-    input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+    form { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; align-items: center; }
+    select, input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
     button { padding: 8px 16px; cursor: pointer; background: #222; color: #fff; border: none; border-radius: 4px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
@@ -14,17 +14,29 @@
   </style>
 </head>
 <body>
-<h2>시외버스 시간표 조회 (MVP)</h2>
+<h2>시외버스 시간표 조회</h2>
 
-<!-- 검색 폼: GET /schedules?depId=...&arrId=...&date=... -->
-<form action="/schedules" method="get">
-  <input type="text" name="depId" placeholder="출발 터미널 ID" th:value="${depId}" required>
-  <input type="text" name="arrId" placeholder="도착 터미널 ID" th:value="${arrId}" required>
-  <input type="text" name="date" placeholder="날짜 (예: 20261230)" th:value="${date}" required>
+<form id="searchForm">
+  <select id="depId" required>
+    <option value="">-- 출발 터미널 선택 --</option>
+    <option th:each="t : ${terminals}"
+            th:value="${t.terminalId}"
+            th:text="${t.terminalNm} + ' (' + ${t.cityName} + ')'">
+    </option>
+  </select>
+
+  <select id="arrId" required>
+    <option value="">-- 도착 터미널 선택 --</option>
+    <option th:each="t : ${terminals}"
+            th:value="${t.terminalId}"
+            th:text="${t.terminalNm} + ' (' + ${t.cityName} + ')'">
+    </option>
+  </select>
+
+  <input type="text" id="date" placeholder="날짜 (예: 20261230)" required>
   <button type="submit">조회</button>
 </form>
 
-<!-- 결과 표 -->
 <table>
   <thead>
   <tr>
@@ -35,18 +47,54 @@
     <th>요금</th>
   </tr>
   </thead>
-  <tbody>
-  <tr th:if="${#lists.isEmpty(schedules)}">
-    <td colspan="5">조회된 시간표가 없습니다. 터미널 ID와 날짜를 입력해 주세요.</td>
-  </tr>
-  <tr th:each="s : ${schedules}">
-    <td th:text="${s.route.routeId}"></td>
-    <td th:text="${#temporals.format(s.depPlandTime, 'yyyy-MM-dd HH:mm')}"></td>
-    <td th:text="${#temporals.format(s.arrPlandTime, 'yyyy-MM-dd HH:mm')}"></td>
-    <td th:text="${s.gradeNm}"></td>
-    <td th:text="${#numbers.formatInteger(s.charge, 0, 'COMMA')} + '원'"></td>
+  <tbody id="scheduleBody">
+  <tr>
+    <td colspan="5">터미널과 날짜를 선택하고 조회를 눌러주세요.</td>
   </tr>
   </tbody>
 </table>
+
+<script>
+  const form = document.getElementById('searchForm');
+  const tbody = document.getElementById('scheduleBody');
+
+  function formatDateTime(iso) {
+    if (!iso) return '-';
+    return iso.replace('T', ' ').slice(0, 16);
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const depId = document.getElementById('depId').value;
+    const arrId = document.getElementById('arrId').value;
+    const date = document.getElementById('date').value.trim();
+
+    const url = `/api/schedules?depId=${encodeURIComponent(depId)}&arrId=${encodeURIComponent(arrId)}&date=${encodeURIComponent(date)}`;
+    tbody.innerHTML = '<tr><td colspan="5">조회 중...</td></tr>';
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">조회된 시간표가 없습니다.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = data.map(s => `
+                    <tr>
+                        <td><a href="/routes/${encodeURIComponent(s.routeId)}/stopovers">${s.routeId}</a></td>
+                        <td>${formatDateTime(s.depPlandTime)}</td>
+                        <td>${formatDateTime(s.arrPlandTime)}</td>
+                        <td>${s.gradeNm ?? '-'}</td>
+                        <td>${Number(s.charge).toLocaleString()}원</td>
+                    </tr>
+                `).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5">조회 실패: ${err.message}</td></tr>`;
+    }
+  });
+</script>
 </body>
 </html>
